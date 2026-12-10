@@ -214,19 +214,33 @@ fn play(settings: &Value) -> Result<IFrameworkElement> {
     let labels = QUALITIES.map(|(_, label)| label);
     let quality = settings["preferred_quality"].as_u64().unwrap_or(u64::from(MAX_FREE_QN));
     let picked = QUALITIES.iter().position(|(qn, _)| u64::from(*qn) == quality).unwrap_or(0);
+    // Said differently where the copy cannot be moved, only handed over: the Store build keeps
+    // its files in the app's own folder and writes a second copy out to the chosen one.
+    let cache_note = if crate::state::exports::outside_range() {
+        "离线缓存下载完成后搬到这里；改完要重启一次"
+    } else {
+        "缓存下载完成后复制一份到这里；应用里仍留一份原件。改完要重启一次"
+    };
     let rows = [
         row("默认清晰度", "打开视频时使用；片源没有时自动降低", &picks("Quality", &labels)),
         toggle("Blur", "窗口失焦时暂停", "切到其他窗口时暂停视频，切回来继续", prefs.pause_on_blur),
         toggle("Keys", "键盘快捷键", "空格暂停，左右快进，F 全屏，D 弹幕", prefs.shortcuts),
-        row("缓存位置", "离线缓存下载完成后搬到这里；改完要重启一次", &place_row("CacheWhere", "PickCache")),
+        row("缓存位置", cache_note, &place_row("CacheWhere", "PickCache")),
         row("导出位置", "缓存完成后导出到这里；没选就放在缓存位置下的视频 / 音频子目录", &place_row("ExportWhere", "PickExport")),
-        row(
+    ]
+    .concat();
+    // 文件系统 is the permission the Store build does not ask for: its row would lead to a page
+    // where turning Rubi on changes nothing.
+    let rows = if crate::state::exports::outside_range() {
+        [rows, row(
             "文件系统权限",
             "允许后 Rubi 才能读写你选的目录；不给就只能用应用自己的目录，缓存会留一份在这里",
             &button_row("AccessWhere", "PickAccess"),
-        ),
-    ]
-    .concat();
+        )]
+        .concat()
+    } else {
+        rows
+    };
     let root = load(&page(Category::Play, &rows))?;
     mark(&root, "Quality", labels.len(), picked)?;
     set_path(&root, "CacheWhere", &place_text(Place::Cache));
@@ -234,14 +248,18 @@ fn play(settings: &Value) -> Result<IFrameworkElement> {
     on_click(&root, "CacheWhere", || open_folder(Place::Cache))?;
     on_click(&root, "ExportWhere", || open_folder(Place::Exports))?;
     SHOWN.with_borrow_mut(|slot| *slot = Some(root.clone()));
-    let _ = set_text(
-        &root,
-        "AccessWhere",
-        if crate::state::access::granted() { "已允许" } else { "未允许" },
-    );
+    if crate::state::exports::outside_range() {
+        let _ = set_text(
+            &root,
+            "AccessWhere",
+            if crate::state::access::granted() { "已允许" } else { "未允许" },
+        );
+    }
     on_click(&root, "PickCache", || pick_place(Place::Cache, "CacheWhere"))?;
     on_click(&root, "PickExport", || pick_place(Place::Exports, "ExportWhere"))?;
-    on_click(&root, "PickAccess", crate::state::access::open_settings)?;
+    if crate::state::exports::outside_range() {
+        on_click(&root, "PickAccess", crate::state::access::open_settings)?;
+    }
     for (at, (qn, _)) in QUALITIES.iter().enumerate() {
         let (shown, qn) = (root.clone(), *qn);
         on_click(&root, &format!("Quality{at}"), move || {
@@ -305,21 +323,23 @@ fn set_path(root: &crate::xaml::IFrameworkElement, name: &str, path: &str) {
 fn open_folder(place: Place) {
     // Straight from the path this line shows, with no fallback: whatever the answer is, it is
     // said out loud, so "nothing happened" can no longer be mistaken for "opened the wrong one".
-    let path = match place {
-        Place::Cache => crate::state::exports::download_path(),
-        Place::Exports => crate::state::exports::folder_path(),
+    let (path, folder) = match place {
+        Place::Cache => (crate::state::exports::download_path(), crate::state::exports::download_folder()),
+        Place::Exports => (crate::state::exports::folder_path(), crate::state::exports::folder()),
     };
     let Some(path) = path else {
         let _ = crate::ui::shell::toast("还没选目录");
         return;
     };
-    match crate::xaml::StorageFolder::GetFolderFromPathAsync(&path).and_then(|operation| operation.join()) {
-        Ok(folder) => {
+    // The folder the picker handed over, not its path: opening a path needs a permission the
+    // Store build is not given, and the folder it already holds opens without one.
+    match folder {
+        Some(folder) => {
             let _ = crate::ui::shell::toast(&format!("打开 {path}"));
             let _ = crate::xaml::Launcher::LaunchFolderAsync(&folder);
         }
-        Err(problem) => {
-            let _ = crate::ui::shell::toast(&format!("打不开 {path}：{problem}"));
+        None => {
+            let _ = crate::ui::shell::toast(&format!("打不开 {path}"));
         }
     }
 }

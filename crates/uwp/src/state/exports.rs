@@ -48,10 +48,20 @@ pub fn download_folder() -> Option<StorageFolder> {
     folder_for(&DOWNLOADS, DOWNLOAD_TOKEN)
 }
 
+/// Whether the core may be pointed at a folder outside the app. The Store build arrives without
+/// the capability, so it is not: a folder handed out by the picker can be written to, but the
+/// core's own file calls cannot, and it writes with those.
+pub fn outside_range() -> bool {
+    !crate::state::build::store()
+}
+
 /// Opens the folder the path says, not whichever entry the token happens to name: the two lines
 /// each show a path, and the thing a press opens has to be that path.
 fn folder_for(slot: &std::sync::Mutex<Option<String>>, token: &str) -> Option<StorageFolder> {
-    if let Some(path) = read_from(slot)
+    // Opening a path is the capability's business; where the build has none, the folder comes
+    // back the way the picker left it, as a token Windows still honours.
+    if outside_range()
+        && let Some(path) = read_from(slot)
         && let Ok(operation) = crate::xaml::StorageFolder::GetFolderFromPathAsync(&path)
         && let Ok(folder) = operation.join()
     {

@@ -56,11 +56,7 @@ pub fn version() -> String {
 
 /// 微软商店 or GitHub, for the settings page to show next to the version.
 pub fn channel() -> &'static str {
-    if STORE_BUILD {
-        "微软商店"
-    } else {
-        "GitHub"
-    }
+    crate::state::build::channel()
 }
 
 /// Opens wherever this copy is updated from.

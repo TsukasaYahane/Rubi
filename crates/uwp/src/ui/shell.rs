@@ -393,9 +393,12 @@ fn core_opened(opened: std::result::Result<Arc<Backend>, String>) {
     match opened {
         Ok(backend) => {
             // Finished copies are carried to the folder picked in 设置, and found there after.
-            backend.services.downloads.set_mirror(
-                crate::state::exports::download_path().map(std::path::PathBuf::from),
-            );
+            // 缓存位置 is only pointed at from somewhere the core may write: the Store build
+            // keeps its copies in the app's own folder and hands them over from there.
+            let mirror = crate::state::exports::download_path()
+                .filter(|_| crate::state::exports::outside_range())
+                .map(std::path::PathBuf::from);
+            backend.services.downloads.set_mirror(mirror);
             let _ = shell.backend.set(backend);
             crate::ui::emote_text::read_common();
             crate::ui::inbox::watch_unread();
@@ -643,6 +646,7 @@ impl Shell {
             // A folder that was moved in from elsewhere brings its files with it: what is on disk
             // and has no record is written down, so 离线缓存 shows it again.
             if let Some(dir) = crate::state::exports::download_path()
+                .filter(|_| crate::state::exports::outside_range())
                 && let Some(backend) = self.backend.get().cloned()
             {
                 let inner = backend.clone();

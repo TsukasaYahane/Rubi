@@ -321,10 +321,18 @@ fn stash(bvid: &str, cache: &crate::xaml::StorageFolder) -> std::result::Result<
     // keeps working off, and the folder is where the files are kept for the user to reach.
     // The core looks for the copy where it was carried to; say so now, so that an export this
     // run finds it even when the folder was picked after the core was opened.
-    backend.services.downloads.set_mirror(
-        folder.cast::<crate::xaml::IStorageItem>().ok().and_then(|item| item.Path().ok()).map(|path| std::path::PathBuf::from(path.to_string())),
-    );
-    if let Some(home) = home {
+    // Only pointed at where the core may follow: it reads the folder it is given with plain
+    // file calls, and the Store build has none outside the app.
+    if crate::state::exports::outside_range() {
+        backend.services.downloads.set_mirror(
+            folder.cast::<crate::xaml::IStorageItem>().ok().and_then(|item| item.Path().ok()).map(|path| std::path::PathBuf::from(path.to_string())),
+        );
+    }
+    // The copy here stays where the core can only read here: the Store build is not given the
+    // capability, so what it writes outside the app are copies, and this one is the original.
+    if crate::state::exports::outside_range()
+        && let Some(home) = home
+    {
         let _ = std::fs::remove_dir(home);
     }
     Ok(())

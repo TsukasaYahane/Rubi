@@ -22,7 +22,9 @@ pub fn open_settings() {
 /// where it is given if the answer is yes.
 #[cfg(target_vendor = "uwp")]
 pub fn ask_once() {
-    if granted() {
+    // The Store build has no such permission to ask about: it reaches picked folders through the
+    // picker's own grant, and this page would only lead somewhere that changes nothing.
+    if crate::state::build::store() || granted() {
         return;
     }
     let Some(shell) = crate::ui::shell::shell() else { return };

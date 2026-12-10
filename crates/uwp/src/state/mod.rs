@@ -1,6 +1,7 @@
 //! What the pages decide without touching XAML.
 
 pub mod access;
+pub mod build;
 pub mod comments;
 pub mod danmaku;
 pub mod emotes;

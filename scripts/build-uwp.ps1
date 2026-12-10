@@ -80,6 +80,12 @@ foreach ($cpu in $Arch) {
     if ($Store) {
         $manifest.Package.Identity.SetAttribute('Name', $storeName)
         $manifest.Package.Identity.SetAttribute('Publisher', $storePublisher)
+        # 受限的功能: Partner Center gives broad file access only to apps whose core work is file
+        # management, and turned this app down. The Store build leaves it out: it reaches the
+        # folders the user picks through the picker's own grant, which needs no capability.
+        foreach ($cap in @($manifest.Package.Capabilities.ChildNodes | Where-Object { $_.Name -eq 'broadFileSystemAccess' })) {
+            [void]$manifest.Package.Capabilities.RemoveChild($cap)
+        }
         $manifest.Package.Properties.DisplayName = $storeDisplayName
         $visual = $manifest.Package.Applications.Application.VisualElements
         $visual.SetAttribute('DisplayName', $storeDisplayName)
