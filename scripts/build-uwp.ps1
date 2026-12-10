@@ -138,8 +138,13 @@ if ($Arch.Count -eq 1) {
     }
     $version = ([xml](Get-Content (Join-Path $root 'windows\uwp\AppxManifest.xml') -Raw -Encoding UTF8)).Package.Identity.Version
     $output = Join-Path $dist "$stem.msixbundle"
-    & (Join-Path $tools 'makeappx.exe') bundle /o /bv $version /d $parts /p $output
+    # Written beside the payloads first, then moved: makeappx answers 0x80070005 when the file it
+    # is asked to overwrite is open — a shell that has the old bundle selected is enough — while a
+    # plain copy over it still goes through.
+    $draft = Join-Path $env:CARGO_TARGET_DIR "$stem-draft.msixbundle"
+    & (Join-Path $tools 'makeappx.exe') bundle /o /bv $version /d $parts /p $draft
     if ($LASTEXITCODE -ne 0) { throw "makeappx bundle failed with $LASTEXITCODE" }
+    Copy-Item $draft $output -Force
 }
 
 if ($Package) {
